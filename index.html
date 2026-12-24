@@ -84,6 +84,7 @@
     .card-hover:hover { transform: translateY(-2px); border-color: var(--primary); }
   </style>
   <link rel="canonical" href="https://sabr81431-lgtm.github.io/elrefaey-motorcycles/" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23dc2626'/%3E%3Ccircle cx='20' cy='42' r='8' fill='none' stroke='white' stroke-width='4'/%3E%3Ccircle cx='44' cy='42' r='8' fill='none' stroke='white' stroke-width='4'/%3E%3Cpath d='M20 42l8-14h10l6 14M28 28l6-10h6' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen pb-20 sm:pb-6">
 
@@ -317,7 +318,7 @@
   <!-- Details Modal -->
   <div id="detailsModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm p-4 flex items-center justify-center" onclick="if(event.target===this) closeDetailsModal()">
     <div class="w-full max-w-xl rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden max-h-[90vh] flex flex-col">
-      <div class="relative aspect-[16/10] bg-[var(--background)] shrink-0">
+      <div class="relative h-52 sm:h-64 bg-[var(--background)] shrink-0">
         <img id="modalImg" src="" alt="" class="w-full h-full object-cover" />
         <button type="button" onclick="closeDetailsModal()" class="absolute top-3 left-3 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center text-sm hover:bg-black/80" aria-label="إغلاق">✕</button>
         <div id="modalStatus" class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-semibold backdrop-blur bg-[var(--card)]"></div>
