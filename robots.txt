@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://sabr81431-lgtm.github.io/elrefaey-motorcycles/sitemap.xml
