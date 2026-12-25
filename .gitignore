@@ -1,0 +1,11 @@
+# Secrets & local environment files (NEVER commit real keys)
+.env
+.env.*
+!.env.example
+platform/config.local.js
+*.backup.json
+backups/
+*.tar.gz
+*.sql.bak
+node_modules/
+.DS_Store

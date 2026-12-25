@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة الأمان والصلاحيات — منصة ال رفاعي للموتوسيكلات (المرحلة 2)</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./css/theme.css" />
+  <!-- Official Supabase JS v2 SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Optional local config (gitignored); falls back to runtime setup form -->
+  <script src="./config.example.js"></script>
+  <script src="./js/supabaseClient.js"></script>
+  <script src="./js/auth.js"></script>
+  <script src="./js/rbac.js"></script>
+  <script src="./js/backup.js"></script>
+  <script src="./js/storageTest.js"></script>
+</head>
+<body class="min-h-screen p-3 sm:p-6">
+  <div class="max-w-6xl mx-auto space-y-5">
+
+    <!-- Header -->
+    <header class="card p-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="text-xs font-bold" style="color: var(--gold-light);">فرع التطوير المعزول: platform-v2 • المرحلة الثانية</div>
+        <h1 class="text-lg sm:text-xl font-black text-white">لوحة الأمان والمصادقة والصلاحيات — معرض ال رفاعي</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="connBadge" class="px-2.5 py-1 rounded-full text-xs font-bold badge-warn">غير متصل بـ Supabase</span>
+        <button id="btnSignOutTop" type="button" onclick="handleSignOut(false)" class="hidden px-3 py-1.5 rounded-lg border text-xs font-semibold" style="border-color: var(--border);">تسجيل خروج</button>
+      </div>
+    </header>
+
+    <!-- STEP A: Public Connection Setup (NO secrets!) -->
+    <section id="setupView" class="card p-5 sm:p-7 max-w-2xl mx-auto space-y-4">
+      <div class="space-y-1">
+        <h2 class="text-base sm:text-lg font-extrabold text-white">ربط مشروع Supabase الخاص بك</h2>
+        <p class="text-xs leading-relaxed" style="color: var(--muted);">
+          أدخل <strong>Project URL</strong> والمفتاح العام <strong>Publishable / Anon Key</strong> فقط. النظام يرفض تلقائياً أي مفتاح سري (<code>service_role</code> أو <code>sb_secret_</code>).
+        </p>
+      </div>
+      <form onsubmit="saveConnection(event)" class="space-y-3 text-xs">
+        <label class="block space-y-1">
+          <span style="color: var(--muted);">Project URL</span>
+          <input id="cfgUrl" required class="input-lux font-mono" dir="ltr" placeholder="https://xxxxxxxxxxxx.supabase.co" />
+        </label>
+        <label class="block space-y-1">
+          <span style="color: var(--muted);">Publishable / Anon Key (المفتاح العام فقط)</span>
+          <input id="cfgKey" required class="input-lux font-mono" dir="ltr" placeholder="eyJhbGciOi... أو sb_publishable_..." />
+        </label>
+        <button type="submit" class="gold-btn w-full py-2.5 rounded-xl text-sm">حفظ الاتصال واختبار الربط</button>
+      </form>
+      <div class="rounded-xl p-3.5 text-xs space-y-1 border" style="background: var(--surface-2); border-color: var(--border); color: var(--muted);">
+        <div class="font-bold text-white">أين أجد هذه القيم؟</div>
+        <div>لوحة Supabase → Project Settings → API → انسخ <code>Project URL</code> و<code>anon / publishable</code> key فقط.</div>
+      </div>
+    </section>
+
+    <!-- STEP B: Auth View (Login / Sign Up / Reset) -->
+    <section id="authView" class="hidden card p-5 sm:p-7 max-w-md mx-auto space-y-4">
+      <div class="flex items-center gap-2 border-b pb-3" style="border-color: var(--border);">
+        <button type="button" id="authTabLogin" onclick="switchAuthTab('login')" class="tab-btn active flex-1">دخول</button>
+        <button type="button" id="authTabSignup" onclick="switchAuthTab('signup')" class="tab-btn flex-1">إنشاء حساب</button>
+        <button type="button" id="authTabReset" onclick="switchAuthTab('reset')" class="tab-btn flex-1">استعادة</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-3 text-xs">
+        <label class="block space-y-1"><span style="color: var(--muted);">البريد الإلكتروني</span><input id="loginEmail" type="email" required class="input-lux" dir="ltr" /></label>
+        <label class="block space-y-1"><span style="color: var(--muted);">كلمة المرور</span><input id="loginPass" type="password" required class="input-lux" dir="ltr" /></label>
+        <button type="submit" class="gold-btn w-full py-2.5 rounded-xl text-sm">تسجيل الدخول الآمن</button>
+      </form>
+
+      <!-- SignUp Form -->
+      <form id="signupForm" onsubmit="handleSignup(event)" class="hidden space-y-3 text-xs">
+        <label class="block space-y-1"><span style="color: var(--muted);">الاسم الكامل</span><input id="suName" required class="input-lux" placeholder="مثال: إسلام الرفاعي" /></label>
+        <label class="block space-y-1"><span style="color: var(--muted);">رقم الهاتف</span><input id="suPhone" class="input-lux font-mono" dir="ltr" placeholder="01201286473" /></label>
+        <label class="block space-y-1"><span style="color: var(--muted);">البريد الإلكتروني</span><input id="suEmail" type="email" required class="input-lux" dir="ltr" /></label>
+        <label class="block space-y-1"><span style="color: var(--muted);">كلمة المرور (8 أحرف على الأقل)</span><input id="suPass" type="password" minlength="8" required class="input-lux" dir="ltr" /></label>
+        <button type="submit" class="gold-btn w-full py-2.5 rounded-xl text-sm">إنشاء الحساب</button>
+        <p class="text-[11px]" style="color: var(--muted);">كل حساب جديد يبدأ بدور «مستخدم عادي» فقط. حساب المالك الرئيسي يُفعّل مرة واحدة يدوياً عبر SQL Editor.</p>
+      </form>
+
+      <!-- Reset Form -->
+      <form id="resetForm" onsubmit="handleReset(event)" class="hidden space-y-3 text-xs">
+        <label class="block space-y-1"><span style="color: var(--muted);">البريد الإلكتروني</span><input id="resetEmail" type="email" required class="input-lux" dir="ltr" /></label>
+        <button type="submit" class="gold-btn w-full py-2.5 rounded-xl text-sm">إرسال رابط استعادة كلمة المرور</button>
+      </form>
+
+      <div class="pt-2 text-center">
+        <button type="button" onclick="resetConnection()" class="text-xs underline" style="color: var(--muted);">تغيير إعدادات ربط Supabase</button>
+      </div>
+    </section>
+
+    <!-- STEP C: Authenticated Phase 2 Console -->
+    <section id="appView" class="hidden space-y-4">
+      <!-- User summary bar -->
+      <div class="card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="text-xs" style="color: var(--muted);">مرحباً بك</div>
+          <div class="font-extrabold text-sm sm:text-base text-white flex flex-wrap items-center gap-2">
+            <span id="whoamiEmail" dir="ltr">—</span>
+            <span id="whoamiRoleBadge" class="px-2 py-0.5 rounded-full text-xs badge-gold">—</span>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="handleSignOut(true)" class="px-3 py-1.5 rounded-lg border text-xs font-semibold text-red-400" style="border-color: var(--border);">خروج من جميع الأجهزة</button>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <nav class="flex items-center gap-2 overflow-x-auto pb-1 whitespace-nowrap">
+        <button type="button" data-tab="security" onclick="switchTab('security')" class="tab-btn active">الأمان والتحقق بخطوتين</button>
+        <button type="button" data-tab="roles" onclick="switchTab('roles')" class="tab-btn">الأدوار والصلاحيات (RBAC)</button>
+        <button type="button" data-tab="users" onclick="switchTab('users')" class="tab-btn">المستخدمون</button>
+        <button type="button" data-tab="storage" onclick="switchTab('storage')" class="tab-btn">اختبار رفع الصور</button>
+        <button type="button" data-tab="backup" onclick="switchTab('backup')" class="tab-btn">النسخ الاحتياطي والاستعادة</button>
+        <button type="button" data-tab="audit" onclick="switchTab('audit')" class="tab-btn">سجل العمليات والدخول</button>
+      </nav>
+
+      <!-- TAB: SECURITY & 2FA -->
+      <div id="tab-security" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="card p-5 space-y-3">
+          <h3 class="font-extrabold text-sm text-white">تغيير كلمة المرور</h3>
+          <form onsubmit="handleChangePass(event)" class="space-y-3 text-xs">
+            <input id="newPassInput" type="password" minlength="8" required class="input-lux" dir="ltr" placeholder="كلمة مرور جديدة (8 أحرف على الأقل)" />
+            <button type="submit" class="gold-btn px-4 py-2 rounded-lg text-xs">تحديث كلمة المرور</button>
+          </form>
+          <div class="pt-3 border-t space-y-1 text-xs" style="border-color: var(--border); color: var(--muted);">
+            <div class="font-bold text-white">معلومات الجلسة الحالية</div>
+            <div id="sessionInfoBox">—</div>
+          </div>
+        </div>
+
+        <div class="card p-5 space-y-3">
+          <h3 class="font-extrabold text-sm text-white">التحقق بخطوتين (2FA / Authenticator)</h3>
+          <p class="text-xs" style="color: var(--muted);">يحمي حساب المالك باستخدام تطبيق Google Authenticator أو Microsoft Authenticator.</p>
+          <div id="mfaStatusBox" class="text-xs">جاري التحقق...</div>
+          <div id="mfaEnrollBox" class="hidden space-y-3 text-xs">
+            <img id="mfaQrImg" src="" alt="QR Code" class="w-40 h-40 rounded-lg bg-white p-2" />
+            <div class="font-mono break-all text-[11px]" dir="ltr" id="mfaSecretText"></div>
+            <div class="flex gap-2">
+              <input id="mfaCodeInput" maxlength="6" class="input-lux font-mono text-center" dir="ltr" placeholder="123456" />
+              <button type="button" onclick="confirmMfaEnroll()" class="gold-btn px-4 py-2 rounded-lg text-xs whitespace-nowrap">تأكيد التفعيل</button>
+            </div>
+          </div>
+          <button id="btnStartMfa" type="button" onclick="startMfaEnroll()" class="gold-btn px-4 py-2 rounded-lg text-xs">تفعيل التحقق بخطوتين</button>
+        </div>
+      </div>
+
+      <!-- TAB: ROLES & PERMISSIONS -->
+      <div id="tab-roles" class="hidden space-y-4">
+        <div class="card p-4 space-y-3">
+          <h3 class="font-extrabold text-sm text-white">+ إنشاء دور جديد مرن</h3>
+          <form onsubmit="handleCreateRole(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+            <input id="roleKey" required class="input-lux font-mono" dir="ltr" placeholder="sales_lead (إنجليزي)" />
+            <input id="roleNameAr" required class="input-lux" placeholder="الاسم بالعربي (مثال: مسؤول مبيعات)" />
+            <label class="flex items-center gap-2 px-2"><input id="roleIsStaff" type="checkbox" checked /> <span>دور إداري (موظف)</span></label>
+            <button type="submit" class="gold-btn py-2 px-4 rounded-lg text-xs">إضافة الدور</button>
+          </form>
+        </div>
+        <div class="card p-4 overflow-x-auto">
+          <div id="rolesMatrixBox" class="text-xs">اضغط «الأدوار والصلاحيات» لتحميل الجدول من قاعدة البيانات...</div>
+        </div>
+      </div>
+
+      <!-- TAB: USERS -->
+      <div id="tab-users" class="hidden card p-4 overflow-x-auto">
+        <div id="usersBox" class="text-xs">جاري تحميل المستخدمين...</div>
+      </div>
+
+      <!-- TAB: STORAGE TEST -->
+      <div id="tab-storage" class="hidden card p-5 space-y-4">
+        <div class="space-y-1">
+          <h3 class="font-extrabold text-sm text-white">اختبار رفع الصور (مضغوطة WebP لحماية مساحة 1GB المجانية)</h3>
+          <p class="text-xs" style="color: var(--muted);">كل مستخدم يرفع في مجلده الخاص فقط (مفروض بـ RLS داخل Storage). الحد الأقصى 5MB للصورة.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <input id="testImageInput" type="file" accept="image/*" class="text-xs" />
+          <button type="button" onclick="handleUploadTest()" class="gold-btn px-4 py-2 rounded-lg text-xs">ضغط ورفع الصورة</button>
+        </div>
+        <div id="storageGallery" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs"></div>
+      </div>
+
+      <!-- TAB: BACKUP & RESTORE -->
+      <div id="tab-backup" class="hidden space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="card p-5 space-y-3">
+            <h3 class="font-extrabold text-sm text-white">تنزيل نسخة احتياطية كاملة (JSON)</h3>
+            <p class="text-xs" style="color: var(--muted);">مهم جداً لأن الخطة المجانية في Supabase لا تتضمن نسخاً احتياطية يومية تلقائية. احتفظ بنسخة أسبوعياً على جهازك أو Google Drive.</p>
+            <button type="button" onclick="handleExportBackup()" class="gold-btn px-4 py-2.5 rounded-xl text-xs">تصدير نسخة احتياطية الآن</button>
+          </div>
+          <div class="card p-5 space-y-3">
+            <h3 class="font-extrabold text-sm text-white">استعادة نسخة احتياطية</h3>
+            <p class="text-xs" style="color: var(--muted);">الاستعادة تستخدم Upsert الآمن وتتحقق من بنية الملف قبل الكتابة (دون مسح عشوائي للسجلات).</p>
+            <input id="restoreFileInput" type="file" accept=".json" class="text-xs" />
+            <button type="button" onclick="handleRestoreBackup()" class="px-4 py-2 rounded-xl border text-xs font-bold hover:border-amber-400" style="border-color: var(--border);">فحص واستعادة النسخة</button>
+          </div>
+        </div>
+        <div class="card p-4 overflow-x-auto">
+          <h4 class="font-bold text-xs text-white mb-2">سجل النسخ الاحتياطية</h4>
+          <div id="backupLogsBox" class="text-xs" style="color: var(--muted);">—</div>
+        </div>
+      </div>
+
+      <!-- TAB: AUDIT LOGS & LOGIN ATTEMPTS -->
+      <div id="tab-audit" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="card p-4 overflow-x-auto">
+          <h3 class="font-bold text-sm text-white mb-3">سجل العمليات (Audit Log — غير قابل للتعديل)</h3>
+          <div id="auditLogsBox" class="text-xs" style="color: var(--muted);">—</div>
+        </div>
+        <div class="card p-4 overflow-x-auto">
+          <h3 class="font-bold text-sm text-white mb-3">سجل محاولات الدخول</h3>
+          <div id="loginLogsBox" class="text-xs" style="color: var(--muted);">—</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    let sb = null;
+    let currentUser = null;
+    let myAccess = null;
+    let pendingFactorId = null;
+
+    function notify(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.borderColor = isErr ? "#ef4444" : "#d4af37";
+      el.classList.remove("hidden");
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add("hidden"), 4500);
+    }
+
+    const esc = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+    function initApp() {
+      const res = window.ElrefaeySupabase.createClient();
+      const badge = document.getElementById("connBadge");
+      if (res.error) {
+        badge.className = "px-2.5 py-1 rounded-full text-xs font-bold badge-bad";
+        badge.textContent = "خطأ في الإعداد";
+        notify(res.error, true);
+        showView("setup");
+        return;
+      }
+      if (!res.client) {
+        badge.className = "px-2.5 py-1 rounded-full text-xs font-bold badge-warn";
+        badge.textContent = "غير متصل بـ Supabase";
+        showView("setup");
+        return;
+      }
+      sb = res.client;
+      badge.className = "px-2.5 py-1 rounded-full text-xs font-bold badge-ok";
+      badge.textContent = "متصل بـ Supabase";
+      sb.auth.onAuthStateChange((_evt, session) => {
+        if (session && session.user) {
+          currentUser = session.user;
+          loadAuthenticatedState();
+        } else {
+          currentUser = null;
+          myAccess = null;
+          document.getElementById("btnSignOutTop").classList.add("hidden");
+          showView("auth");
+        }
+      });
+      sb.auth.getSession().then(({ data }) => {
+        if (data?.session?.user) {
+          currentUser = data.session.user;
+          loadAuthenticatedState();
+        } else {
+          showView("auth");
+        }
+      });
+    }
+
+    function showView(v) {
+      ["setup","auth","app"].forEach(id => document.getElementById(id + "View").classList.toggle("hidden", id !== v));
+    }
+
+    function saveConnection(e) {
+      e.preventDefault();
+      const r = window.ElrefaeySupabase.saveConfig(document.getElementById("cfgUrl").value, document.getElementById("cfgKey").value);
+      if (!r.ok) return notify(r.error, true);
+      notify("تم حفظ الاتصال العام بأمان — جاري التهيئة...");
+      initApp();
+    }
+
+    function resetConnection() {
+      if (!confirm("مسح بيانات ربط Supabase من هذا المتصفح؟")) return;
+      window.ElrefaeySupabase.clearConfig();
+      location.reload();
+    }
+
+    function switchAuthTab(tab) {
+      ["login","signup","reset"].forEach(t => {
+        document.getElementById(t + "Form").classList.toggle("hidden", t !== tab);
+        document.getElementById("authTab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === tab);
+      });
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const { error } = await window.ElrefaeyAuth.signIn(sb, document.getElementById("loginEmail").value, document.getElementById("loginPass").value);
+      if (error) return notify("فشل الدخول: " + error.message, true);
+      notify("تم تسجيل الدخول بنجاح.");
+    }
+
+    async function handleSignup(e) {
+      e.preventDefault();
+      const { error } = await window.ElrefaeyAuth.signUp(
+        sb,
+        document.getElementById("suEmail").value,
+        document.getElementById("suPass").value,
+        document.getElementById("suName").value,
+        document.getElementById("suPhone").value
+      );
+      if (error) return notify("تعذر إنشاء الحساب: " + error.message, true);
+      notify("تم إنشاء الحساب — راجع بريدك لتأكيد الإيميل إن طُلب، ثم سجّل الدخول.");
+      switchAuthTab("login");
+    }
+
+    async function handleReset(e) {
+      e.preventDefault();
+      const { error } = await window.ElrefaeyAuth.sendPasswordReset(sb, document.getElementById("resetEmail").value);
+      if (error) return notify("تعذر الإرسال: " + error.message, true);
+      notify("تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني.");
+    }
+
+    async function handleSignOut(globalScope) {
+      const { error } = globalScope ? await window.ElrefaeyAuth.signOutAllDevices(sb) : await window.ElrefaeyAuth.signOutLocal(sb);
+      if (error) return notify(error.message, true);
+      notify(globalScope ? "تم تسجيل الخروج من جميع الأجهزة." : "تم تسجيل الخروج.");
+    }
+
+    async function loadAuthenticatedState() {
+      showView("app");
+      document.getElementById("btnSignOutTop").classList.remove("hidden");
+      document.getElementById("whoamiEmail").textContent = currentUser.email;
+      const { data: acc } = await window.ElrefaeyRBAC.getMyAccess(sb);
+      myAccess = acc;
+      const roleLabel = acc?.is_super_admin
+        ? "مالك المنصة (Super Admin)"
+        : (acc?.roles?.[0]?.name_ar || "مستخدم عادي");
+      document.getElementById("whoamiRoleBadge").textContent = roleLabel;
+      await refreshSecurityTab();
+    }
+
+    function switchTab(tab) {
+      ["security","roles","users","storage","backup","audit"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+      });
+      document.querySelectorAll("nav .tab-btn").forEach(btn => btn.classList.toggle("active", btn.dataset.tab === tab));
+      if (tab === "security") refreshSecurityTab();
+      if (tab === "roles") refreshRolesTab();
+      if (tab === "users") refreshUsersTab();
+      if (tab === "storage") refreshStorageTab();
+      if (tab === "backup") refreshBackupTab();
+      if (tab === "audit") refreshAuditTab();
+    }
+
+    async function refreshSecurityTab() {
+      const info = await window.ElrefaeyAuth.getSessionInfo(sb);
+      if (info) {
+        document.getElementById("sessionInfoBox").innerHTML =
+          `<div>انتهاء الجلسة الحالية: <span class="font-mono" dir="ltr">${info.expiresAt ? info.expiresAt.toLocaleString("en-GB") : "—"}</span></div>` +
+          `<div>آخر دخول: <span class="font-mono" dir="ltr">${info.lastSignIn ? info.lastSignIn.toLocaleString("en-GB") : "—"}</span></div>`;
+      }
+      const { data: factors } = await window.ElrefaeyAuth.listMfaFactors(sb);
+      const active = (factors?.totp || []).filter(f => f.status === "verified");
+      document.getElementById("mfaStatusBox").innerHTML = active.length
+        ? `<span class="px-2.5 py-1 rounded-full badge-ok font-bold">مفعّل (${active.length})</span>`
+        : `<span class="px-2.5 py-1 rounded-full badge-warn font-bold">غير مفعّل — يُنصح بتفعيله فوراً</span>`;
+      document.getElementById("btnStartMfa").classList.toggle("hidden", active.length > 0);
+    }
+
+    async function handleChangePass(e) {
+      e.preventDefault();
+      const { error } = await window.ElrefaeyAuth.changePassword(sb, document.getElementById("newPassInput").value);
+      if (error) return notify(error.message, true);
+      document.getElementById("newPassInput").value = "";
+      notify("تم تحديث كلمة المرور بنجاح.");
+    }
+
+    async function startMfaEnroll() {
+      const { data, error } = await window.ElrefaeyAuth.enrollTotp(sb);
+      if (error) return notify("تعذر بدء 2FA: " + error.message, true);
+      pendingFactorId = data.id;
+      document.getElementById("mfaQrImg").src = data.totp.qr_code;
+      document.getElementById("mfaSecretText").textContent = "Secret: " + data.totp.secret;
+      document.getElementById("mfaEnrollBox").classList.remove("hidden");
+    }
+
+    async function confirmMfaEnroll() {
+      const code = document.getElementById("mfaCodeInput").value;
+      const { error } = await window.ElrefaeyAuth.verifyTotp(sb, pendingFactorId, code);
+      if (error) return notify("كود التحقق غير صحيح: " + error.message, true);
+      document.getElementById("mfaEnrollBox").classList.add("hidden");
+      notify("تم تفعيل التحقق بخطوتين (2FA) بنجاح!");
+      refreshSecurityTab();
+    }
+
+    async function refreshRolesTab() {
+      const box = document.getElementById("rolesMatrixBox");
+      if (!window.ElrefaeyRBAC.hasPerm(myAccess, "roles.view")) {
+        box.innerHTML = `<div class="badge-bad p-3 rounded-lg">ليست لديك صلاحية عرض الأدوار والصلاحيات (مفروض من قاعدة البيانات).</div>`;
+        return;
+      }
+      const { roles, permissions, rolePermissions, error } = await window.ElrefaeyRBAC.listRolesWithPerms(sb);
+      if (error) { box.textContent = error.message; return; }
+      const rpSet = new Set(rolePermissions.map(x => `${x.role_id}:${x.permission_id}`));
+      const canManage = window.ElrefaeyRBAC.hasPerm(myAccess, "roles.manage");
+
+      box.innerHTML = `<table class="w-full text-right border-collapse min-w-[700px]">
+        <thead><tr class="border-b" style="border-color: var(--border);">
+          <th class="p-2">الصلاحية</th>
+          ${roles.map(r => `<th class="p-2 text-center">${esc(r.name_ar)}<div class="font-mono text-[10px]" style="color: var(--muted);">${esc(r.key)}</div></th>`).join("")}
+        </tr></thead>
+        <tbody class="divide-y" style="border-color: var(--border);">
+          ${permissions.map(p => `<tr>
+            <td class="p-2 font-semibold">${esc(p.name_ar)}<div class="font-mono text-[10px]" style="color: var(--muted);">${esc(p.key)}</div></td>
+            ${roles.map(r => {
+              const checked = r.key === "super_admin" || rpSet.has(`${r.id}:${p.id}`);
+              const dis = !canManage || r.key === "super_admin" ? "disabled" : "";
+              return `<td class="p-2 text-center"><input type="checkbox" ${checked ? "checked" : ""} ${dis} onchange="onTogglePerm('${r.id}','${p.id}',this.checked)" /></td>`;
+            }).join("")}
+          </tr>`).join("")}
+        </tbody>
+      </table>`;
+    }
+
+    async function onTogglePerm(roleId, permId, grant) {
+      const { error } = await window.ElrefaeyRBAC.toggleRolePermission(sb, roleId, permId, grant);
+      if (error) { notify(error.message, true); refreshRolesTab(); return; }
+      notify("تم تحديث الصلاحية في قاعدة البيانات.");
+    }
+
+    async function handleCreateRole(e) {
+      e.preventDefault();
+      const { error } = await window.ElrefaeyRBAC.createCustomRole(
+        sb,
+        document.getElementById("roleKey").value,
+        document.getElementById("roleNameAr").value,
+        "",
+        document.getElementById("roleIsStaff").checked
+      );
+      if (error) return notify(error.message, true);
+      e.target.reset();
+      notify("تم إنشاء الدور الجديد.");
+      refreshRolesTab();
+    }
+
+    async function refreshUsersTab() {
+      const box = document.getElementById("usersBox");
+      if (!window.ElrefaeyRBAC.hasPerm(myAccess, "users.view")) {
+        box.innerHTML = `<div class="badge-bad p-3 rounded-lg">ليست لديك صلاحية عرض المستخدمين.</div>`;
+        return;
+      }
+      const { users, allRoles, error } = await window.ElrefaeyRBAC.listUsers(sb);
+      if (error) { box.textContent = error.message; return; }
+      box.innerHTML = `<table class="w-full text-right min-w-[700px]">
+        <thead><tr class="border-b" style="border-color: var(--border);">
+          <th class="p-2">المستخدم</th><th class="p-2">الهاتف</th><th class="p-2">الأدوار</th><th class="p-2">تعيين دور</th><th class="p-2">الحالة</th>
+        </tr></thead>
+        <tbody class="divide-y" style="border-color: var(--border);">
+          ${users.map(u => `<tr>
+            <td class="p-2 font-bold">${esc(u.full_name || "بدون اسم")}<div class="font-mono text-[11px]" dir="ltr" style="color: var(--muted);">${esc(u.email)}</div></td>
+            <td class="p-2 font-mono" dir="ltr">${esc(u.phone || "—")}</td>
+            <td class="p-2">${u.roles.map(r => `<span class="inline-block px-2 py-0.5 rounded badge-gold ml-1 mb-1">${esc(r.name_ar)}</span>`).join("") || "—"}</td>
+            <td class="p-2"><select class="input-lux py-1 text-xs" onchange="if(this.value){assignUserRole('${u.id}',this.value);this.value='';}">
+              <option value="">+ إضافة دور</option>
+              ${allRoles.filter(r => myAccess.is_super_admin || r.key !== "super_admin").map(r => `<option value="${r.id}">${esc(r.name_ar)}</option>`).join("")}
+            </select></td>
+            <td class="p-2">${u.is_banned ? '<span class="px-2 py-0.5 rounded badge-bad">محظور</span>' : '<span class="px-2 py-0.5 rounded badge-ok">نشط</span>'}</td>
+          </tr>`).join("")}
+        </tbody>
+      </table>`;
+    }
+
+    async function assignUserRole(uid, roleId) {
+      const { error } = await window.ElrefaeyRBAC.assignRole(sb, uid, roleId, currentUser.id);
+      if (error) return notify(error.message, true);
+      notify("تم تعيين الدور.");
+      refreshUsersTab();
+    }
+
+    async function handleUploadTest() {
+      const file = document.getElementById("testImageInput").files[0];
+      if (!file) return notify("اختر صورة أولاً.", true);
+      const res = await window.ElrefaeyStorage.uploadTestImage(sb, currentUser.id, file);
+      if (res.error) return notify("فشل الرفع: " + res.error.message, true);
+      notify(`تم رفع الصورة بنجاح (${res.sizeKb} KB).`);
+      refreshStorageTab();
+    }
+
+    async function refreshStorageTab() {
+      const box = document.getElementById("storageGallery");
+      const { data, error } = await window.ElrefaeyStorage.listMyImages(sb, currentUser.id);
+      if (error) { box.textContent = error.message; return; }
+      if (!data?.length) { box.innerHTML = `<div style="color: var(--muted);">لا توجد صور مرفوعة بعد في مجلدك.</div>`; return; }
+      box.innerHTML = data.map(f => {
+        const path = `${currentUser.id}/${f.name}`;
+        const url = sb.storage.from("listing-media").getPublicUrl(path).data.publicUrl;
+        return `<div class="rounded-xl border overflow-hidden" style="border-color: var(--border);">
+          <img src="${url}" class="w-full h-28 object-cover" />
+          <div class="p-2 flex items-center justify-between gap-2">
+            <span class="truncate font-mono text-[10px]" dir="ltr">${esc(f.name)}</span>
+            <button type="button" onclick="deleteTestImg('${esc(path)}')" class="text-red-400 font-bold">حذف</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    async function deleteTestImg(path) {
+      const { error } = await window.ElrefaeyStorage.deleteImage(sb, path);
+      if (error) return notify(error.message, true);
+      notify("تم حذف الصورة.");
+      refreshStorageTab();
+    }
+
+    async function handleExportBackup() {
+      const res = await window.ElrefaeyBackup.exportBackup(sb, currentUser.id);
+      notify(`تم تصدير النسخة الاحتياطية (${res.totalRows} سجل من ${res.tablesCount} جدول).`);
+      refreshBackupTab();
+    }
+
+    async function handleRestoreBackup() {
+      const file = document.getElementById("restoreFileInput").files[0];
+      if (!file) return notify("اختر ملف نسخة احتياطية JSON أولاً.", true);
+      const text = await file.text();
+      let parsed;
+      try { parsed = JSON.parse(text); } catch { return notify("ملف JSON غير صالح.", true); }
+      const check = window.ElrefaeyBackup.validateBackupPayload(parsed);
+      if (!check.ok) return notify(check.error, true);
+      if (!confirm(`استعادة النسخة المؤرخة (${check.exportedAt})؟ سيتم التحديث الآمن (upsert) دون مسح عشوائي.`)) return;
+      const res = await window.ElrefaeyBackup.restoreBackup(sb, parsed, currentUser.id);
+      notify(res.ok ? "تمت الاستعادة بنجاح!" : "اكتملت الاستعادة مع بعض الملاحظات — راجع سجل النسخ.", !res.ok);
+      refreshBackupTab();
+    }
+
+    async function refreshBackupTab() {
+      const box = document.getElementById("backupLogsBox");
+      const { data, error } = await window.ElrefaeyBackup.listBackupLogs(sb);
+      if (error) { box.textContent = "صلاحية backups.manage مطلوبة لعرض السجل."; return; }
+      box.innerHTML = data?.length ? data.map(b =>
+        `<div class="py-1.5 border-b" style="border-color: var(--border);">${esc(b.backup_type)} • ${b.row_count} سجل • <span class="font-mono" dir="ltr">${new Date(b.created_at).toLocaleString("en-GB")}</span></div>`
+      ).join("") : "لا توجد عمليات نسخ مسجلة بعد.";
+    }
+
+    async function refreshAuditTab() {
+      const ab = document.getElementById("auditLogsBox");
+      const lb = document.getElementById("loginLogsBox");
+      const [aRes, lRes] = await Promise.all([
+        window.ElrefaeyRBAC.listAuditLogs(sb),
+        window.ElrefaeyRBAC.listLoginAttempts(sb)
+      ]);
+      ab.innerHTML = aRes.error ? aRes.error.message : (aRes.data?.length ? aRes.data.map(r =>
+        `<div class="py-1.5 border-b" style="border-color: var(--border);"><strong>${esc(r.action)}</strong> على <code>${esc(r.table_name)}</code> • <span class="font-mono" dir="ltr">${new Date(r.created_at).toLocaleString("en-GB")}</span></div>`
+      ).join("") : "لا توجد عمليات مسجلة بعد.");
+      lb.innerHTML = lRes.error ? lRes.error.message : (lRes.data?.length ? lRes.data.map(r =>
+        `<div class="py-1.5 border-b" style="border-color: var(--border);">${r.succeeded ? "✅" : "❌"} <span class="font-mono" dir="ltr">${esc(r.email)}</span> • ${esc(r.reason || "")}</div>`
+      ).join("") : "لا توجد محاولات دخول مسجلة بعد.");
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
